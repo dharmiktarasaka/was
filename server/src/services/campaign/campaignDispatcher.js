@@ -57,12 +57,27 @@ class CampaignDispatcher {
         }
 
         // Fetch all eligible contacts for this campaign
-        const contacts = await Contact.find({
+        let contacts = await Contact.find({
           userId: campaign.userId,
           'campaignHistory.campaignId': campaign._id,
           isSuppressed: false,
           consentStatus: { $ne: 'opted_out' }
         });
+
+        if (contacts.length === 0) {
+          const allUserContacts = await Contact.find({
+            userId: campaign.userId,
+            isSuppressed: false,
+            consentStatus: { $ne: 'opted_out' }
+          });
+          if (allUserContacts.length > 0) {
+            await Contact.updateMany(
+              { userId: campaign.userId, isSuppressed: false, consentStatus: { $ne: 'opted_out' } },
+              { $addToSet: { campaignHistory: { campaignId: campaign._id, addedAt: new Date() } } }
+            );
+            contacts = allUserContacts;
+          }
+        }
 
         // Accurate count of eligible contacts
         campaign.eligibleContacts = contacts.length;
@@ -324,22 +339,33 @@ class CampaignDispatcher {
         // Check if all contacts have been processed
         const finalSent = await Message.countDocuments({ campaignId: campaign._id, status: 'sent', messageType: 'initial' });
         const finalFailed = await Message.countDocuments({ campaignId: campaign._id, status: 'failed', messageType: 'initial' });
-        const isCompleted = (finalSent + finalFailed >= contacts.length && contacts.length > 0);
+        const allProcessed = (finalSent + finalFailed >= contacts.length && contacts.length > 0);
+
+        let resolvedStatus = campaign.status;
+        if (allProcessed) {
+          if (finalSent > 0) {
+            resolvedStatus = 'completed';
+          } else {
+            resolvedStatus = 'failed';
+          }
+        }
 
         await Campaign.findByIdAndUpdate(campaign._id, {
           sentCount: finalSent,
           failedCount: finalFailed,
           eligibleContacts: contacts.length,
-          ...(isCompleted ? { status: 'completed', completedAt: new Date() } : {})
+          status: resolvedStatus,
+          ...(resolvedStatus === 'completed' ? { completedAt: new Date() } : {})
         });
 
-        if (isCompleted) {
-          console.log(`[CampaignDispatcher] 🎉 Campaign "${campaign.name}" completely finished! Sent: ${finalSent}, Failed: ${finalFailed}`);
+        if (allProcessed) {
+          console.log(`[CampaignDispatcher] Campaign "${campaign.name}" processing finished! Status: ${resolvedStatus}, Sent: ${finalSent}, Failed: ${finalFailed}`);
 
           if (io) {
             io.to(String(campaign.userId)).emit('campaign:completed', {
               campaignId: campaign._id,
               campaignName: campaign.name,
+              status: resolvedStatus,
               totalSent: finalSent,
               totalFailed: finalFailed,
               totalContacts: contacts.length

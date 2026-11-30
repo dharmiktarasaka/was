@@ -34,21 +34,20 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
   const [deletingId, setDeletingId] = useState(null);
 
   const handleDeleteCampaign = async (cId, cName) => {
-    if (!confirm(`Are you sure you want to delete campaign "${cName}"?\n\nThis will permanently remove the campaign, its contact associations, and queued messages.`)) {
+    if (!window.confirm(`Are you sure you want to delete campaign "${cName}"?\n\nThis will remove the campaign and its message records.`)) {
       return;
     }
     setDeletingId(cId);
     try {
       const res = await api.delete(`/campaigns/${cId}`);
       if (res.data?.success) {
-        alert(res.data?.message || 'Campaign deleted successfully.');
         onRefresh();
       } else {
         alert(res.data?.message || 'Failed to delete campaign.');
       }
     } catch (err) {
-      const errMsg = err.response?.data?.message || err.message || 'Failed to delete campaign. Please make sure the server is running.';
-      alert(`Delete Error: ${errMsg}`);
+      const errMsg = err.response?.data?.message || err.message || 'Failed to delete campaign.';
+      alert(`Delete Notice: ${errMsg}`);
     } finally {
       setDeletingId(null);
     }
@@ -80,9 +79,11 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
     }
   };
 
-  const handleLaunch = async (c) => {
+  const handleLaunch = async (c, forceRetry = false) => {
     const isStep1Done = Boolean(whatsappStatus?.isConnected);
-    const isStep2Done = (c.totalContacts || 0) > 0;
+    const totalUserContacts = Number(stats?.totalContacts || 0);
+    const hasContacts = (c.totalContacts || 0) > 0 || totalUserContacts > 0;
+    const isStep2Done = hasContacts;
     const isStep3Done = Boolean(c.approvedMessageContent && c.approvedMessageContent.trim().length > 0);
 
     if (!isStep1Done) {
@@ -91,7 +92,7 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
       return;
     }
     if (!isStep2Done) {
-      alert('🔒 Step 2 Required: Please upload your Excel contacts sheet for this campaign first.');
+      alert('🔒 Step 2 Required: Please upload your Excel contacts sheet first.');
       if (onNavigateUpload) onNavigateUpload(c._id);
       return;
     }
@@ -103,7 +104,7 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
 
     setLaunchingId(c._id);
     try {
-      const res = await api.post(`/campaigns/${c._id}/launch`);
+      const res = await api.post(`/campaigns/${c._id}/launch`, { force: forceRetry });
       alert(res.data.message || 'Campaign launched! Outreach is active.');
       onRefresh();
     } catch (err) {
@@ -160,16 +161,20 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {campaigns.map((c) => {
           const isStep1Done = Boolean(whatsappStatus?.isConnected);
-          const isStep2Done = (c.totalContacts || 0) > 0;
+          const totalUserContacts = Number(stats?.totalContacts || 0);
+          const contactCount = (c.totalContacts || 0) > 0 ? c.totalContacts : totalUserContacts;
+          const isStep2Done = contactCount > 0;
           const isStep3Done = Boolean(c.approvedMessageContent && c.approvedMessageContent.trim().length > 0);
           const isLaunchReady = isStep1Done && isStep2Done && isStep3Done;
           const isRunning = c.status === 'running';
           const isPaused = c.status === 'paused';
 
           // Completed / Delivered State checks
-          const isCompletedSuccess = (c.status === 'completed' && (c.sentCount || 0) > 0) || 
-            ((c.sentCount || 0) >= (c.totalContacts || 0) && (c.totalContacts || 0) > 0 && (c.sentCount || 0) > 0);
-          const isFailedOutreach = (c.status === 'failed' || c.status === 'completed') && (c.sentCount || 0) === 0 && (c.failedCount || 0) > 0;
+          const sent = Number(c.sentCount || 0);
+          const failed = Number(c.failedCount || 0);
+          const isCompletedSuccess = (c.status === 'completed' && sent > 0) || 
+            (sent >= contactCount && contactCount > 0 && sent > 0);
+          const isFailedOutreach = c.status === 'failed' || (c.status === 'completed' && sent === 0) || (sent === 0 && failed > 0);
 
           return (
             <div key={c._id} className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
@@ -182,7 +187,7 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
                     isFailedOutreach ? 'bg-amber-100 text-amber-800 border border-amber-200/60' :
                     c.status === 'completed' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'
                   }`}>
-                    {isCompletedSuccess ? '✓ Completed' : isFailedOutreach ? 'Retry Needed' : c.status.replace('_', ' ')}
+                    {isCompletedSuccess ? '✓ Completed' : isFailedOutreach ? 'Needs Retry' : c.status.replace('_', ' ')}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-slate-400 font-medium">{c.language}</span>
@@ -212,11 +217,11 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
                 <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 text-center text-xs">
                   <div>
                     <span className="text-[10px] text-slate-400 block">Contacts</span>
-                    <span className="font-bold text-slate-800">{c.totalContacts || 0}</span>
+                    <span className="font-bold text-slate-800">{contactCount}</span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block">Sent</span>
-                    <span className="font-bold text-brand-700">{c.sentCount || 0}</span>
+                    <span className="font-bold text-brand-700">{sent}</span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block">Replies</span>
@@ -276,12 +281,12 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
                       className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 text-xs font-bold flex items-center gap-1.5 select-none shadow-xs backdrop-blur-xs cursor-default"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Completed</span>
+                      <span>✓ Completed ({sent})</span>
                     </div>
                     <button
                       onClick={() => {
-                        if (confirm('This campaign is already completed. Do you want to re-dispatch messages to the contacts?')) {
-                          handleLaunch(c);
+                        if (confirm(`Campaign "${c.name}" is already completed.\n\nDo you want to re-dispatch messages to all contacts?`)) {
+                          handleLaunch(c, true);
                         }
                       }}
                       disabled={launchingId === c._id}
@@ -293,7 +298,7 @@ export default function CampaignsTab({ campaigns, liveEvents = [], whatsappStatu
                   </div>
                 ) : isFailedOutreach ? (
                   <button
-                    onClick={() => handleLaunch(c)}
+                    onClick={() => handleLaunch(c, true)}
                     disabled={launchingId === c._id}
                     className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow-md transition-all"
                     title="Retry dispatching to contacts"

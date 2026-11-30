@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   UploadCloud, 
   FileCheck, 
@@ -29,6 +29,15 @@ export default function UploadExcelTab({ campaigns = [], onImportSuccess, select
     city: ''
   });
   const [message, setMessage] = useState(null);
+
+  // Auto-select target campaign so uploaded contacts are linked immediately
+  useEffect(() => {
+    if (selectedCampaignId) {
+      setCampaignId(selectedCampaignId);
+    } else if (!campaignId && campaigns.length > 0) {
+      setCampaignId(campaigns[0]._id);
+    }
+  }, [selectedCampaignId, campaigns]);
 
   const isWhatsAppConnected = Boolean(whatsappStatus?.isConnected);
 
@@ -169,17 +178,17 @@ export default function UploadExcelTab({ campaigns = [], onImportSuccess, select
         <select
           value={campaignId}
           onChange={(e) => setCampaignId(e.target.value)}
-          className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium cursor-pointer"
         >
-          <option value="">-- General Contacts Directory (No Campaign) --</option>
           {campaigns.map((c) => (
             <option key={c._id} value={c._id}>
-              {c.name} ({c.topic}) - Status: {c.status}
+              🎯 {c.name} ({c.topic}) - Status: {c.status}
             </option>
           ))}
+          <option value="">🌐 All Active Campaigns (Universal Contact List)</option>
         </select>
-        <p className="text-[11px] text-slate-400 mt-1.5">
-          *If you upload into an existing campaign, it automatically inherits the existing marketing message and follow-up strategy!
+        <p className="text-[11px] text-slate-500 mt-1.5">
+          *Contacts uploaded will be linked to your chosen campaign and ready for instant outreach.
         </p>
       </div>
 

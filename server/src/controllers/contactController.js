@@ -147,6 +147,15 @@ exports.importContacts = async (req, res, next) => {
 
     const analysis = ExcelService.analyzeRows(rows, columnMapping, existingPhones, suppressionPhones);
 
+    // If campaignId was not selected, auto-link to the user's latest campaign so contacts are never orphaned
+    let targetCampaignId = campaignId;
+    if (!targetCampaignId) {
+      const latestCamp = await Campaign.findOne({ userId: req.userId }).sort({ createdAt: -1 });
+      if (latestCamp) {
+        targetCampaignId = latestCamp._id;
+      }
+    }
+
     const importedContactIds = [];
     for (const c of analysis.eligibleContacts) {
       const contact = await Contact.findOneAndUpdate(
@@ -160,7 +169,7 @@ exports.importContacts = async (req, res, next) => {
           company: c.company,
           city: c.city,
           customFields: c.customFields,
-          $addToSet: campaignId ? { campaignHistory: { campaignId, addedAt: new Date() } } : {}
+          $addToSet: targetCampaignId ? { campaignHistory: { campaignId: targetCampaignId, addedAt: new Date() } } : {}
         },
         { upsert: true, new: true }
       );
@@ -168,14 +177,14 @@ exports.importContacts = async (req, res, next) => {
     }
 
     // Update campaign metrics accurately
-    if (campaignId) {
+    if (targetCampaignId) {
       const realCount = await Contact.countDocuments({
         userId: req.userId,
-        'campaignHistory.campaignId': campaignId,
+        'campaignHistory.campaignId': targetCampaignId,
         isSuppressed: false,
         consentStatus: { $ne: 'opted_out' }
       });
-      const camp = await Campaign.findByIdAndUpdate(campaignId, {
+      const camp = await Campaign.findByIdAndUpdate(targetCampaignId, {
         totalContacts: realCount,
         eligibleContacts: realCount
       }, { new: true });
@@ -183,7 +192,7 @@ exports.importContacts = async (req, res, next) => {
       // If campaign is actively running, auto-dispatch to new contacts
       if (camp && camp.status === 'running') {
         const CampaignDispatcher = require('../services/campaign/campaignDispatcher');
-        CampaignDispatcher.dispatchCampaign(campaignId, req.userId);
+        CampaignDispatcher.dispatchCampaign(targetCampaignId, req.userId);
       }
     }
 

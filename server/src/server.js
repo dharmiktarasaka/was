@@ -180,6 +180,14 @@ setInterval(() => {
   }
 }, 30000);
 
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught Exception:', err?.stack || err?.message || err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled Rejection:', reason?.stack || reason?.message || reason);
+});
+
 // Start HTTP server immediately
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[Server] WhatsApp Automation SaaS server listening on http://localhost:${PORT}`);
