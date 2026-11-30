@@ -1,0 +1,97 @@
+# ==========================================
+# 1. Environment & Secret Variables (CRITICAL)
+# ==========================================
+.env
+.env.*
+*.env
+server/.env
+client/.env
+client/.env.local
+client/.env.development.local
+client/.env.test.local
+client/.env.production.local
+!*.env.example
+
+# ==========================================
+# 2. WhatsApp Baileys Auth & Session Data
+# ==========================================
+# Contains actual WhatsApp cryptographic keys, tokens, session state
+server/data/
+server/data/*
+baileys_auth_*
+*/baileys_auth_*
+creds.json
+*/creds.json
+*.session
+*.key
+*.pem
+*.cert
+
+# ==========================================
+# 3. Customer Uploads & Contact Lists (PII)
+# ==========================================
+# Excel sheets, CSVs, customer contacts, uploaded media
+server/uploads/
+server/uploads/*
+!server/uploads/.gitkeep
+uploads/
+*.xlsx
+*.xls
+*.csv
+
+# ==========================================
+# 4. Database Files & Caches
+# ==========================================
+*.db
+*.sqlite
+*.sqlite3
+*.nedb
+
+# ==========================================
+# 5. Dependencies & Package Managers
+# ==========================================
+node_modules/
+client/node_modules/
+server/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-store/
+
+# ==========================================
+# 6. Build Outputs & Compilations
+# ==========================================
+dist/
+client/dist/
+build/
+.output/
+.vercel
+.vite/
+*.tsbuildinfo
+
+# ==========================================
+# 7. OS & IDE System Files
+# ==========================================
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+
+# Editor directories
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# Temporary and Scratch Directories
+scratch/
+*/scratch/
+tmp/
+temp/
