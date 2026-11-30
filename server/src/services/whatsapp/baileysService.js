@@ -304,6 +304,33 @@ class BaileysService {
   }
 
   /**
+   * Helper to resolve local path for uploaded image across known candidate folders
+   */
+  static resolveLocalPath(imagePathOrUrl) {
+    if (!imagePathOrUrl) return null;
+    if (imagePathOrUrl.startsWith('http://') || imagePathOrUrl.startsWith('https://')) {
+      return null;
+    }
+    const cleanBasename = path.basename(imagePathOrUrl);
+    const searchDirs = [
+      path.resolve(__dirname, '../../uploads'),
+      path.resolve(__dirname, '../../../uploads'),
+      path.resolve(__dirname, '../../../server/uploads'),
+      path.resolve(process.cwd(), 'server/uploads'),
+      path.resolve(process.cwd(), 'uploads'),
+      path.resolve(__dirname, '../../../../uploads')
+    ];
+
+    for (const dir of searchDirs) {
+      const full = path.join(dir, cleanBasename);
+      if (fs.existsSync(full)) {
+        return full;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Send WhatsApp image message with optional caption using real linked device with retry
    */
   static async sendImageMessage(userId, toPhone, imagePathOrUrl, caption = '') {
@@ -317,19 +344,17 @@ class BaileysService {
 
     const jid = `${cleanNumber}@s.whatsapp.net`;
 
-    let imagePayload;
+    let imagePayload = null;
     if (imagePathOrUrl.startsWith('http://') || imagePathOrUrl.startsWith('https://')) {
       imagePayload = { url: imagePathOrUrl };
     } else {
-      const cleanPath = imagePathOrUrl.replace(/^\/+/, '');
-      const fullPath = path.isAbsolute(imagePathOrUrl) 
-        ? imagePathOrUrl 
-        : path.resolve(__dirname, '../../../', cleanPath);
-      
-      if (fs.existsSync(fullPath)) {
-        imagePayload = fs.readFileSync(fullPath);
+      const localPath = this.resolveLocalPath(imagePathOrUrl);
+      if (localPath && fs.existsSync(localPath)) {
+        imagePayload = fs.readFileSync(localPath);
       } else {
-        throw new Error(`Attached image file not found at: ${fullPath}`);
+        console.warn(`[Baileys] Notice: Media banner "${imagePathOrUrl}" not found on local disk. Gracefully delivering text message directly to recipient.`);
+        // Fall back to text message so outreach is NEVER failed by missing image!
+        return await this.sendMessage(userId, toPhone, caption);
       }
     }
 
@@ -359,7 +384,8 @@ class BaileysService {
           status: 'sent'
         };
       }
-      throw err;
+      console.warn('[Baileys] Error sending image payload, seamlessly falling back to text:', err.message);
+      return await this.sendMessage(userId, toPhone, caption);
     }
   }
 

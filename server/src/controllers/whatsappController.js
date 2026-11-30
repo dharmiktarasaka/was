@@ -81,6 +81,9 @@ exports.getConnectionStatus = async (req, res, next) => {
         isConnected = true;
       } else if (!isLive && !hasAuth) {
         isConnected = false;
+        if (account.status === 'connected') {
+          await WhatsAppAccount.findOneAndUpdate({ userId: req.userId }, { status: 'disconnected' }).catch(() => {});
+        }
       }
     }
 

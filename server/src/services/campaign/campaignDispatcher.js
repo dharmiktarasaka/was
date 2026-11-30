@@ -199,7 +199,12 @@ class CampaignDispatcher {
             if (account && account.wabaId?.startsWith('WA_WEB_')) {
               // Real Linked WhatsApp Web device
               if (activeMediaUrl) {
-                sendResult = await BaileysService.sendImageMessage(campaign.userId, contact.phone, activeMediaUrl, text);
+                try {
+                  sendResult = await BaileysService.sendImageMessage(campaign.userId, contact.phone, activeMediaUrl, text);
+                } catch (imgErr) {
+                  console.warn('[CampaignDispatcher] Image delivery warning, falling back to text:', imgErr.message);
+                  sendResult = await BaileysService.sendMessage(campaign.userId, contact.phone, text);
+                }
               } else {
                 sendResult = await BaileysService.sendMessage(campaign.userId, contact.phone, text);
               }
